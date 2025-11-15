@@ -1,22 +1,34 @@
+// my-app/src/pages/Login.jsx
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth } from '../contexts/AuthContext'; 
 
 function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [isLoading, setIsLoading] = useState(false); 
   const navigate = useNavigate();
   const { login } = useAuth(); 
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => { 
     e.preventDefault();
     setError('');
-    const success = login(email, password);
-    if (success) {
-      navigate('/dashboard', { replace: true }); 
+  
+    if (!email.trim() || !password.trim()) {
+        return setError('Пожалуйста, заполните все поля.');
+    }
+
+    setIsLoading(true);
+
+    const errorMessage = await login(email, password); 
+    
+    setIsLoading(false);
+
+    if (errorMessage) {
+      setError(errorMessage); 
     } else {
-      setError('Неверный Email или пароль.');
+      navigate('/dashboard', { replace: true }); 
     }
   };
 
@@ -46,7 +58,9 @@ function LoginPage() {
             />
           </div>
           {error && <p className="error-message">{error}</p>}
-          <button type="submit">Войти</button>
+          <button type="submit" disabled={isLoading}>
+            {isLoading ? 'Вход...' : 'Войти'}
+          </button>
         </form>
       </div>
     </div>

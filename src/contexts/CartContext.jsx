@@ -1,77 +1,80 @@
-import React, { createContext, useReducer, useContext } from 'react'; 
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import axios from 'axios';
+import { useAuth } from './AuthContext'; 
 
 const CartContext = createContext();
+const API_URL = 'http://localhost:3001/api';
 
-const cartReducer = (state, action) => {
-  if (action.type === 'add') {
-    const existingItem = state.find(item => item.id === action.payload.id);
-    if (existingItem) {
-      return state.map(item =>
-        item.id === action.payload.id
-          ? { ...item, quantity: item.quantity + 1 }
-          : item
-      );
+export function CartProvider({ children }) {
+  const { userId, isAuthenticated } = useAuth(); 
+  const [cart, setCart] = useState([]);
+
+
+  const fetchCart = async () => {
+    if (isAuthenticated && userId) {
     }
-    return [...state, { ...action.payload, quantity: 1 }];
-  } else if (action.type === 'remove') {
-    return state.filter(item => item.id !== action.payload.id);
-  } else if (action.type === 'plus') {
-    return state.map(item =>
-      item.id === action.payload.id
-        ? { ...item, quantity: item.quantity + 1 }
-        : item
+  };
+
+  useEffect(() => {
+    fetchCart();
+  }, [userId, isAuthenticated]);
+
+
+  const addItem = async (product) => {
+    if (!isAuthenticated) return alert("Для добавления в корзину необходимо войти.");
+    
+    setCart((prevCart) => {
+        const existingItem = prevCart.find((item) => item.id === product.id && item.selectedSize === product.selectedSize);
+        if (existingItem) {
+            return prevCart.map((item) =>
+                item.id === product.id && item.selectedSize === product.selectedSize 
+                ? { ...item, quantity: item.quantity + 1 } : item
+            );
+        }
+        return [...prevCart, { ...product, quantity: 1 }];
+    });
+  };
+
+  const removeItem = (id, selectedSize) => {
+    setCart((prevCart) => prevCart.filter((item) => !(item.id === id && item.selectedSize === selectedSize)));
+  };
+  
+  const incrementQuantity = (id, selectedSize) => {
+    setCart((prevCart) =>
+      prevCart.map((item) =>
+        item.id === id && item.selectedSize === selectedSize ? { ...item, quantity: item.quantity + 1 } : item
+      )
     );
-  } else if (action.type === 'minus') {
-    return state.map(item =>
-      item.id === action.payload.id
-        ? { ...item, quantity: Math.max(0, item.quantity - 1) }
-        : item
-    ).filter(item => item.quantity > 0);
-  } else if (action.type === 'clear') {
-    return [];
-  } else {
-    return state;
-  }
-};
-
-const initialCartState = []; 
-
-export const CartProvider = ({ children }) => {
-  const [cart, dispatch] = useReducer(cartReducer, initialCartState);
-  const addItem = (product) => {
-    dispatch({ type: 'add', payload: product });
-  };
-  const removeItem = (id) => {
-    dispatch({ type: 'remove', payload: { id } }); 
   };
 
-  const incrementQuantity = (id) => {
-    dispatch({ type: 'plus', payload: { id } });
+  const decrementQuantity = (id, selectedSize) => {
+    setCart((prevCart) => {
+      const updatedCart = prevCart.map((item) =>
+        item.id === id && item.selectedSize === selectedSize ? { ...item, quantity: item.quantity - 1 } : item
+      ).filter((item) => item.quantity > 0);
+      return updatedCart;
+    });
   };
-
-  const decrementQuantity = (id) => {
-    dispatch({ type: 'minus', payload: { id } });
-  };
-
+  
   const clearCart = () => {
-    dispatch({ type: 'clear' });
+    setCart([]);
   };
 
-  const getTotalPrice = () => {
+  const getCartTotal = () => {
     return cart.reduce((total, item) => total + item.price * item.quantity, 0);
   };
 
   const getTotalItemsCount = () => {
     return cart.reduce((total, item) => total + item.quantity, 0);
-  }
+  };
 
   return (
-    <CartContext.Provider value={{ cart, addItem, removeItem, incrementQuantity, decrementQuantity, clearCart, getTotalPrice, getTotalItemsCount }}>
+    <CartContext.Provider value={{ cart, addItem, incrementQuantity, decrementQuantity, removeItem, clearCart, getCartTotal, getTotalItemsCount, fetchCart }}>
       {children}
     </CartContext.Provider>
   );
-};
+}
 
-export const useCart = () => {
+export function useCart() {
   return useContext(CartContext);
-};
+}

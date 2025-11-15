@@ -1,50 +1,169 @@
-import React from 'react';
-import ProductCard from '../components/ProductCard';
+import React, { useState, useEffect, useContext } from 'react';
+import axios from 'axios';
+import ProductCard from '../components/ProductCard'; 
+import { useAuth } from '../contexts/AuthContext'; 
 
-const products = [
-  {
-    id: 1,
-    name: "The North Face Thermoball",
-    price: 7699,
-    image: "https://superstep.ru/upload/resize_cache/iblock/55e/rrw6mkvskx5ttwjn304dzib7hizn7j14/2160_2160_1/NF0A5LWFR0G1.webp"
-  },
-  {
-    id: 2,
-    name: "PUMA RSX Hi",
-    price: 13999,
-    image: "https://superstep.ru/upload/resize_cache/iblock/65c/30vx7cjxxfz3arzr2iy0gbulg1pk4thc/2160_2160_1/PM39271808.webp"
-  },
-  {
-    id: 3,
-    name: "adidas NITEBALL",
-    price: 17999,
-    image: "https://superstep.ru/upload/resize_cache/iblock/bd6/wd39ptg9j6gxx2719cevyn9ydcnjnfvw/2160_2160_1/ADIG6142R00.webp"
-  },
-  {
-    id: 4,
-    name: "New Balance 1906",
-    price: 27999,
-    image: "https://superstep.ru/upload/resize_cache/iblock/a6d/wr4lzbaohfeweqcej0v24pft4cka2g1p/2160_2160_1/NBU1906RCO.webp"
-  },
-  {
-    id: 5,
-    name: "Nike Air Force 1",
-    price: 12999,
-    image: "https://superstep.ru/upload/resize_cache/iblock/3e5/59iwj95uf987xk01cc75d008xpvn8b2j/2160_2160_1/NKDD8959100.webp"
-  }
-];
+const API_URL = 'http://localhost:3001/api';
 
-function HomePage() {
-  return (
-    <div className="container">
-      <h2 className="page-title">Каталог товаров</h2>
-      <div className="product-list">
-        {products.map(product => (
-          <ProductCard key={product.id} product={product} />
-        ))}
-      </div>
+const FilterBlock = ({ title, items, selected, onFilterChange, type, itemKey }) => (
+    <div style={{ marginBottom: '20px' }}>
+        <h4 style={{ margin: '15px 0 10px 0', fontSize: '1.1em', borderBottom: '1px solid var(--border-color)' }}>{title}</h4>
+        <ul>
+            {items && items.map((item) => (
+                <li key={item.id} style={{ marginBottom: '5px' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                        <input
+                            type="checkbox"
+                            checked={selected.has(item.id)}
+                            onChange={() => onFilterChange(item.id, type)}
+                            style={{ accentColor: 'var(--active-link-color)' }}
+                        />
+                        {item[itemKey]}
+                    </label>
+                </li>
+            ))}
+        </ul>
     </div>
-  );
+);
+
+
+function CatalogPage() { 
+    const [products, setProducts] = useState([]);
+    
+    const [categories, setCategories] = useState([]);
+    const [brands, setBrands] = useState([]);
+    const [genders, setGenders] = useState([]);
+    
+    const [selectedCategories, setSelectedCategories] = useState(new Set());
+    const [selectedBrands, setSelectedBrands] = useState(new Set());
+    const [selectedGenders, setSelectedGenders] = useState(new Set());
+    
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+    const { user } = useAuth(); 
+
+    const fetchProducts = async () => {
+        setLoading(true);
+        setError(null);
+        try {
+            const params = {};
+            if (selectedCategories.size > 0) params.categoryIds = Array.from(selectedCategories).join(',');
+            if (selectedBrands.size > 0) params.brandIds = Array.from(selectedBrands).join(',');
+            if (selectedGenders.size > 0) params.genderIds = Array.from(selectedGenders).join(',');
+
+            const productsResponse = await axios.get(`${API_URL}/products`, { params });
+            setProducts(productsResponse.data);
+            
+        } catch (err) {
+            setError('Ошибка загрузки товаров: ' + (err.message || 'Неизвестная ошибка'));
+        } finally {
+            setLoading(false);
+        }
+    };
+    
+    useEffect(() => {
+        const fetchReferences = async () => {
+            try {
+                const [catRes, brandRes, genderRes] = await Promise.all([
+                    axios.get(`${API_URL}/categories`),
+                    axios.get(`${API_URL}/brands`), 
+                    axios.get(`${API_URL}/gender`) 
+                ]);
+                setCategories(catRes.data);
+                setBrands(brandRes.data);
+                setGenders(genderRes.data);
+            } catch (err) {
+                console.error('Ошибка загрузки справочников', err);
+            }
+        };
+        fetchReferences();
+    }, []);
+
+    useEffect(() => {
+        fetchProducts();
+    }, [selectedCategories, selectedBrands, selectedGenders]);
+
+
+    const handleFilterChange = (id, type) => {
+        const updateSet = (setUpdater) => (prevSet) => {
+            const newSet = new Set(prevSet);
+            const itemId = parseInt(id); 
+            if (newSet.has(itemId)) {
+                newSet.delete(itemId);
+            } else {
+                newSet.add(itemId);
+            }
+            setUpdater(newSet);
+        };
+        
+        switch (type) {
+            case 'category':
+                setSelectedCategories(updateSet(setSelectedCategories));
+                break;
+            case 'brand':
+                setSelectedBrands(updateSet(setSelectedBrands));
+                break;
+            case 'gender':
+                setSelectedGenders(updateSet(setSelectedGenders));
+                break;
+            default:
+                break;
+        }
+    };
+
+
+    if (loading) return <div className="container">Загрузка товаров...</div>;
+    if (error) return <div className="container error-message">Ошибка: {error}</div>;
+
+    return (
+        <div className="catalog-page"> 
+            <aside className={`categories-filter`}>
+                <h3>Фильтры товаров</h3>
+                
+                <FilterBlock
+                    title="Категории"
+                    items={categories}
+                    selected={selectedCategories}
+                    onFilterChange={handleFilterChange}
+                    type="category"
+                    itemKey="name_category"
+                />
+                
+                <FilterBlock
+                    title="Бренды"
+                    items={brands}
+                    selected={selectedBrands}
+                    onFilterChange={handleFilterChange}
+                    type="brand"
+                    itemKey="title" 
+                />
+                
+                <FilterBlock
+                    title="Пол"
+                    items={genders}
+                    selected={selectedGenders}
+                    onFilterChange={handleFilterChange}
+                    type="gender"
+                    itemKey="title" 
+                />
+
+            </aside>
+            
+
+            <div className="product-list">
+                {products.length > 0 ? (
+                    products.map((product) => (
+                        <ProductCard 
+                            key={product.id} 
+                            product={product} 
+                        />
+                    ))
+                ) : (
+                    <p style={{ textAlign: 'center', width: '100%' }}>Нет товаров по выбранным фильтрам.</p>
+                )}
+            </div>
+        </div>
+    );
 }
 
-export default HomePage;
+export default CatalogPage;

@@ -1,17 +1,15 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import axios from 'axios'; 
 
 const AuthContext = createContext();
-const FAKE_USER = {
-  email: 'qwe@mail.ru',
-  password: 'qwe',
-  name: 'qwe', 
-};
+const API_URL = 'http://localhost:3001/api'; 
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
     const storedUser = localStorage.getItem('user');
-    return storedUser ? JSON.parse(storedUser) : null;
+    return storedUser ? JSON.parse(storedUser) : null; 
   });
+  
 
   useEffect(() => {
     if (user) {
@@ -21,20 +19,25 @@ export const AuthProvider = ({ children }) => {
     }
   }, [user]);
 
-  const login = (email, password) => {
-    if (email === FAKE_USER.email && password === FAKE_USER.password) {
-      setUser({ email: FAKE_USER.email, name: FAKE_USER.name });
-      return true;
+  const login = async (email, password) => {
+    try {
+      const response = await axios.post(`${API_URL}/login`, { email, password });
+      
+      setUser(response.data); 
+      
+      return null;
+    } catch (error) {
+      return error.response?.data?.error || 'Произошла неизвестная ошибка при входе.'; 
     }
-    return false;
   };
 
   const logout = () => {
     setUser(null);
+    window.location.replace('/login');
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout }}>
+    <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, logout, userId: user?.id, userRole: user?.role }}>
       {children}
     </AuthContext.Provider>
   );

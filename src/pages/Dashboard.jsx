@@ -8,6 +8,7 @@ function DashboardPage() {
     <div className="container dashboard-page">
       <h1>Добро пожаловать в наш магазин!</h1>
       {user && <p>Приятных покупок, {user.name}!</p>} 
+      {!user && <p>Войдите, чтобы получить персональные скидки!</p>}
     </div>
   );
 }

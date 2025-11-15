@@ -1,16 +1,16 @@
-// src/App.jsx
-import React, { useEffect } from 'react'; 
+import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext'; 
 import { CartProvider } from './contexts/CartContext';
 import { AuthProvider } from './contexts/AuthContext';
 import Header from './components/Header';
-import HomePage from './pages/Catalog'; 
+import CatalogPage from './pages/Catalog'; 
 import CartPage from './pages/Cart';   
 import LoginPage from './pages/Login'; 
 import DashboardPage from './pages/Dashboard'; 
+import AdminPage from './pages/Admin'; 
+import CheckoutPage, { OrderSuccessPage } from './pages/Checkout'; 
 import './App.css';
-
 
 const AppWithTheme = () => {
   const { theme } = useTheme();
@@ -30,9 +30,12 @@ const AppWithTheme = () => {
         <Routes>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/catalog" element={<HomePage />} />
+          <Route path="/catalog" element={<CatalogPage />} />
           <Route path="/cart" element={<CartPage />} />
+          <Route path="/checkout" element={<CheckoutPage />} /> 
+          <Route path="/order-success/:orderId" element={<OrderSuccessPage />} /> 
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/admin" element={<AdminPage />} />
         </Routes>
       </main>
     </div>
@@ -41,15 +44,15 @@ const AppWithTheme = () => {
 
 function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <CartProvider>
-          <Router>
+    <Router> 
+      <ThemeProvider>
+        <AuthProvider>
+          <CartProvider>
             <AppWithTheme />
-          </Router>
-        </CartProvider>
-      </AuthProvider>
-    </ThemeProvider>
+          </CartProvider>
+        </AuthProvider>
+      </ThemeProvider>
+    </Router>
   );
 }
 

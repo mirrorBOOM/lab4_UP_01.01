@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { NavLink, Link } from 'react-router-dom';
 import { useTheme } from '../contexts/ThemeContext'; 
 import { useCart } from '../contexts/CartContext';
@@ -7,7 +7,9 @@ import { useAuth } from '../contexts/AuthContext';
 function Header() {
   const { toggleTheme, theme } = useTheme();
   const { getTotalItemsCount } = useCart();
-  const { user, logout } = useAuth();
+  const { user, logout, isAuthenticated } = useAuth(); 
+  
+  const isAdmin = user?.role === 'админ';
 
   return (
     <header className="header">
@@ -15,15 +17,27 @@ function Header() {
         Кроссовочки.ру
       </Link>
       <nav className="nav-links">
-        <NavLink to="/dashboard" className="nav-link" end>
-          Главная
-        </NavLink>
+        {!isAdmin && (
+          <NavLink to="/dashboard" className="nav-link">
+            Главная
+          </NavLink>
+        )}
+
         <NavLink to="/catalog" className="nav-link">
           Каталог
         </NavLink>
-        <NavLink to="/cart" className="nav-link">
-          Корзина ({getTotalItemsCount()})
-        </NavLink>
+        
+        {isAdmin && (
+             <NavLink to="/admin" className="nav-link">
+                Админ-панель
+            </NavLink>
+        )}
+        
+        {!isAdmin && (
+            <NavLink to="/cart" className="nav-link">
+              Корзина ({getTotalItemsCount()})
+            </NavLink>
+        )}
       </nav>
       <div className="header-actions">
         <div className="theme-switcher">
@@ -31,9 +45,9 @@ function Header() {
             <span role="img" aria-label="sun/moon">{theme === 'light' ? '🌙' : '☀️'}</span>
           </button>
         </div>
-        {user ? (
+        {isAuthenticated ? (
           <>
-            <span className="user-info">Привет, {user.name}</span>
+            <span className="user-info">{user.name}</span>
             <button onClick={logout} className="logout-button">
               Выйти
             </button>
