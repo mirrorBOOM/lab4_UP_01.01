@@ -30,6 +30,18 @@ export const AuthProvider = ({ children }) => {
       return error.response?.data?.error || 'Произошла неизвестная ошибка при входе.'; 
     }
   };
+  
+  const register = async (userData) => {
+    try {
+      const response = await axios.post(`${API_URL}/register`, userData);
+      
+      setUser(response.data); 
+      
+      return null;
+    } catch (error) {
+      return error.response?.data?.error || 'Произошла неизвестная ошибка при регистрации.'; 
+    }
+  };
 
   const logout = () => {
     setUser(null);
@@ -37,7 +49,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, logout, userId: user?.id, userRole: user?.role }}>
+    <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, register, logout, userId: user?.id, userRole: user?.role }}>
       {children}
     </AuthContext.Provider>
   );

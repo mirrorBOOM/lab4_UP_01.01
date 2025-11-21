@@ -33,20 +33,21 @@ const checkAdmin = (req, res, next) => {
     if (userRole === 'admin') { 
         next();
     } else {
-        res.status(403).json({ error: 'Доступ запрещен.' });
+        res.status(403).json({ error: 'Доступ запрещен. Требуется роль администратора.' });
     }
 };
 
 const adminRouter = express.Router();
 
+
 adminRouter.post('/products', checkAdmin, async (req, res) => {
-  const { title, description, price, sizes, image, brand_id, category_id, gender_id, quantity } = req.body;
+  const { title, description, price, image, brand_id, category_id, gender_id, quantity } = req.body; 
   try {
     const { rows } = await pool.query(`
-      INSERT INTO products (title, description, price, sizes, image, brand_id, category_id, gender_id, quantity) 
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) 
-      RETURNING products_id AS id, title AS name, price, sizes AS size, image, description, quantity, category_id, brand_id, gender_id
-    `, [title, description, price, sizes, image, brand_id, category_id, gender_id, quantity]);
+      INSERT INTO products (title, description, price, image, brand_id, category_id, gender_id, quantity) 
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) 
+      RETURNING products_id AS id, title AS name, price, image, description, quantity, category_id, brand_id, gender_id
+    `, [title, description, price, image, brand_id, category_id, gender_id, quantity]);
     res.status(201).json(rows[0]);
   } catch (error) {
     console.error('Error adding product:', error);
@@ -56,13 +57,13 @@ adminRouter.post('/products', checkAdmin, async (req, res) => {
 
 adminRouter.put('/products/:id', checkAdmin, async (req, res) => {
   const { id } = req.params;
-  const { title, description, price, sizes, image, brand_id, category_id, gender_id, quantity } = req.body;
+  const { title, description, price, image, brand_id, category_id, gender_id, quantity } = req.body;
   try {
     const { rowCount } = await pool.query(`
       UPDATE products 
-      SET title=$1, description=$2, price=$3, sizes=$4, image=$5, brand_id=$6, category_id=$7, gender_id=$8, quantity=$9
-      WHERE products_id = $10
-    `, [title, description, price, sizes, image, brand_id, category_id, gender_id, quantity, id]);
+      SET title=$1, description=$2, price=$3, image=$4, brand_id=$5, category_id=$6, gender_id=$7, quantity=$8
+      WHERE products_id = $9
+    `, [title, description, price, image, brand_id, category_id, gender_id, quantity, id]);
     
     if (rowCount === 0) return res.status(404).json({ message: 'Товар не найден' });
     res.json({ message: 'Товар успешно обновлен' });
@@ -132,7 +133,7 @@ adminRouter.get('/categories/:id/products', checkAdmin, async (req, res) => {
     const { id } = req.params;
     try {
         const { rows } = await pool.query(`
-            SELECT p.products_id AS id, p.title AS name, p.price, p.image, p.sizes AS size
+            SELECT p.products_id AS id, p.title AS name, p.price, p.image
             FROM products p
             WHERE p.category_id = $1
             ORDER BY p.products_id
@@ -349,6 +350,7 @@ adminRouter.get('/orders', checkAdmin, async (req, res) => {
         const { rows } = await pool.query(`
             SELECT 
                 o.orders_id, o.date, o.total_price, o.status_orders_id,
+                o.delivery_address, o.delivery_date,
                 u.first_name, u.last_name, u.email,
                 so.title AS status_title
             FROM orders o
@@ -388,12 +390,14 @@ adminRouter.put('/orders/:id/status', checkAdmin, async (req, res) => {
 
 app.use('/api/admin', adminRouter);
 
+
+
 app.get('/api/products', async (req, res) => {
   try {
     const { categoryIds, brandIds, genderIds } = req.query; 
     
     let query = `
-      SELECT p.products_id AS id, p.title AS name, p.description, p.price, p.sizes AS size, p.image, p.quantity,
+      SELECT p.products_id AS id, p.title AS name, p.description, p.price, p.image, p.quantity,
              p.category_id AS category_id, c.title_category AS name_category, 
              p.brand_id AS brand_id, b.title_brand AS name_brand,
              p.gender_id AS gender_id, g.name AS gender_name
@@ -439,6 +443,40 @@ app.get('/api/products', async (req, res) => {
   }
 });
 
+app.post('/api/register', async (req, res) => {
+    const { firstName, lastName, email, password, phone, defaultAddress } = req.body;
+
+    if (!firstName || !email || !password || !phone) {
+        return res.status(400).json({ error: 'Необходимо заполнить имя, Email, пароль и телефон.' });
+    }
+
+    try {
+        const { rowCount: existingUserCount } = await pool.query('SELECT 1 FROM users WHERE email = $1', [email]);
+        if (existingUserCount > 0) {
+            return res.status(409).json({ error: 'Пользователь с таким Email уже зарегистрирован.' });
+        }
+
+        const { rows } = await pool.query(`
+            INSERT INTO users (first_name, last_name, email, password, phone_number, default_address, roles_id) 
+            VALUES ($1, $2, $3, $4, $5, $6, 2) 
+            RETURNING users_id AS id, email, first_name AS name, roles_id
+        `, [firstName, lastName, email, password, phone, defaultAddress]);
+        
+        const newUser = rows[0];
+        res.status(201).json({
+            id: newUser.id,
+            email: newUser.email,
+            name: newUser.name,
+            role: 'пользователь',
+            coupon_discount: 0 
+        });
+
+    } catch (error) {
+        console.error('Error during registration:', error);
+        res.status(500).json({ error: 'Ошибка сервера при регистрации', details: error.message });
+    }
+});
+
 app.post('/api/login', async (req, res) => {
   const { email, password } = req.body;
   try {
@@ -476,41 +514,331 @@ app.post('/api/login', async (req, res) => {
 });
 
 app.post('/api/orders', async (req, res) => {
-    const { userId, total_price, payment_method_id, cartItems } = req.body;
+    const { userId, total_price, payment_method_id, deliveryAddress, deliveryDate } = req.body; 
     const client = await pool.connect();
     
     try {
         await client.query('BEGIN');
         
         const date = new Date();
+        
         const orderResult = await client.query(`
-            INSERT INTO orders (users_id, date, total_price, status_orders_id) 
-            VALUES ($1, $2, $3, 1) RETURNING orders_id
-        `, [userId, date, total_price]); 
+            INSERT INTO orders (users_id, date, total_price, delivery_address, delivery_date, status_orders_id) 
+            VALUES ($1, $2, $3, $4, $5, 1) RETURNING orders_id
+        `, [userId, date, total_price, deliveryAddress, deliveryDate]); 
         const order_id = orderResult.rows[0].orders_id;
+
+        const cartItemsResult = await client.query(`
+            SELECT c.products_id, c.quantity, p.price 
+            FROM cart c
+            JOIN products p ON c.products_id = p.products_id
+            WHERE c.user_id = $1
+        `, [userId]);
+        
+        const cartItems = cartItemsResult.rows;
+
+        if (cartItems.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Корзина пользователя пуста.' });
+        }
 
         for (const item of cartItems) {
             await client.query(`
                 INSERT INTO order_items (orders_id, products_id, quantity, price) 
                 VALUES ($1, $2, $3, $4)
-            `, [order_id, item.id, item.quantity, item.price]);
+            `, [order_id, item.products_id, item.quantity, item.price]);
             
-            await client.query('UPDATE products SET quantity = quantity - $1 WHERE products_id = $2', [item.quantity, item.id]);
+            await client.query('UPDATE products SET quantity = quantity - $1 WHERE products_id = $2', [item.quantity, item.products_id]);
         }
 
         await client.query(`
             INSERT INTO payment (orders_id, date, methods_id, status_payment_id) 
             VALUES ($1, $2, $3, 1) 
         `, [order_id, date, payment_method_id]);
+
+        await client.query('DELETE FROM cart WHERE user_id = $1', [userId]);
         
         await client.query('COMMIT');
         res.json({ order_id, message: 'Заказ успешно оформлен' });
         
     } catch (error) {
         await client.query('ROLLBACK');
+        console.error('Transaction Error:', error);
         res.status(500).json({ error: 'Server error', details: error.message });
     } finally {
         client.release();
+    }
+});
+
+app.get('/api/cart/:userId', async (req, res) => {
+    const { userId } = req.params;
+    try {
+        const { rows } = await pool.query(`
+            SELECT 
+                c.cart_id, c.quantity, c.products_id AS id,
+                p.title AS name, p.price, p.image
+            FROM cart c
+            JOIN products p ON c.products_id = p.products_id
+            WHERE c.user_id = $1
+            ORDER BY c.added_at
+        `, [userId]);
+        res.json(rows);
+    } catch (error) {
+        res.status(500).json({ error: 'Server error', details: error.message });
+    }
+});
+
+app.post('/api/cart', async (req, res) => {
+    const { userId, productId, quantity = 1 } = req.body;
+    try {
+        const { rows } = await pool.query(`
+            INSERT INTO cart (user_id, products_id, quantity)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (user_id, products_id) 
+            DO UPDATE SET quantity = cart.quantity + $3, added_at = NOW() 
+            RETURNING cart_id, quantity
+        `, [userId, productId, quantity]);
+        
+        res.status(201).json(rows[0]); 
+    } catch (error) {
+        console.error('Error adding/updating cart item:', error);
+        res.status(500).json({ error: 'Server error', details: error.message });
+    }
+});
+
+app.put('/api/cart/decrement', async (req, res) => {
+    const { userId, productId } = req.body;
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+        
+        const { rowCount } = await client.query(`
+            UPDATE cart 
+            SET quantity = quantity - 1
+            WHERE user_id = $1 AND products_id = $2 AND quantity > 0
+        `, [userId, productId]);
+
+        if (rowCount === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Товар в корзине не найден или количество уже 0.' });
+        }
+        
+        await client.query(`
+            DELETE FROM cart 
+            WHERE user_id = $1 AND products_id = $2 AND quantity = 0
+        `, [userId, productId]);
+
+        await client.query('COMMIT');
+        res.json({ message: 'Количество товара уменьшено.' });
+
+    } catch (error) {
+        await client.query('ROLLBACK');
+        console.error('Error decrementing cart item:', error);
+        res.status(500).json({ error: 'Server error', details: error.message });
+    } finally {
+        client.release();
+    }
+});
+
+app.delete('/api/cart/:userId/:productId', async (req, res) => {
+    const { userId, productId } = req.params;
+    try {
+        await pool.query('DELETE FROM cart WHERE user_id = $1 AND products_id = $2', [userId, productId]);
+        res.json({ message: 'Товар удален из корзины.' });
+    } catch (error) {
+        res.status(500).json({ error: 'Server error', details: error.message });
+    }
+});
+
+app.delete('/api/cart/:userId', async (req, res) => {
+    const { userId } = req.params;
+    try {
+        await pool.query('DELETE FROM cart WHERE user_id = $1', [userId]);
+        res.json({ message: 'Корзина очищена.' });
+    } catch (error) {
+        res.status(500).json({ error: 'Server error', details: error.message });
+    }
+});
+
+app.get('/api/products/:productId/reviews', async (req, res) => {
+    const { productId } = req.params;
+    try {
+        const { rows } = await pool.query(`
+            SELECT 
+                r.review_id AS id, r.rating, r.comment, r.review_date,
+                u.first_name AS user_name
+            FROM reviews r
+            JOIN users u ON r.users_id = u.users_id
+            WHERE r.products_id = $1
+            ORDER BY r.review_date DESC
+        `, [productId]);
+        res.json(rows);
+    } catch (error) {
+        res.status(500).json({ error: 'Server error', details: error.message });
+    }
+});
+
+app.post('/api/reviews', async (req, res) => {
+    const { userId, productId, rating, comment } = req.body;
+    
+    if (rating < 1 || rating > 5) {
+        return res.status(400).json({ error: 'Рейтинг должен быть от 1 до 5.' });
+    }
+    
+    try {
+        const { rowCount: purchaseCount } = await pool.query(`
+            SELECT 1 
+            FROM order_items oi
+            JOIN orders o ON oi.orders_id = o.orders_id
+            WHERE o.users_id = $1 
+              AND oi.products_id = $2
+              AND o.status_orders_id = 4  
+            LIMIT 1
+        `, [userId, productId]);
+        
+        if (purchaseCount === 0) {
+            return res.status(403).json({ error: 'Вы можете оставить отзыв только на доставленный товар, который вы купили.' });
+        }
+        
+        const { rows } = await pool.query(`
+            INSERT INTO reviews (products_id, users_id, rating, comment)
+            VALUES ($1, $2, $3, $4)
+            RETURNING review_id AS id, rating, comment, review_date
+        `, [productId, userId, rating, comment]);
+        
+        const userRes = await pool.query('SELECT first_name FROM users WHERE users_id = $1', [userId]);
+
+        res.status(201).json({ 
+            ...rows[0],
+            user_name: userRes.rows[0].first_name
+        });
+        
+    } catch (error) {
+        if (error.code === '23505') { 
+            return res.status(409).json({ error: 'Вы уже оставляли отзыв на этот товар.' });
+        }
+        console.error('Error submitting review:', error);
+        res.status(500).json({ error: 'Server error', details: error.message });
+    }
+});
+
+app.get('/api/users/:userId', async (req, res) => {
+    const { userId } = req.params;
+    try {
+        const { rows } = await pool.query(`
+            SELECT users_id AS id, email, first_name, last_name, phone_number, default_address 
+            FROM users 
+            WHERE users_id = $1
+        `, [userId]);
+        
+        if (rows.length === 0) {
+            return res.status(404).json({ error: 'Пользователь не найден' });
+        }
+        res.json(rows[0]);
+    } catch (error) {
+        res.status(500).json({ error: 'Server error', details: error.message });
+    }
+});
+
+app.put('/api/users/:userId', async (req, res) => {
+    const { userId } = req.params;
+    const { firstName, lastName, email, phone, defaultAddress } = req.body;
+    
+    try {
+        const { rowCount } = await pool.query(`
+            UPDATE users 
+            SET first_name = $1, last_name = $2, email = $3, phone_number = $4, default_address = $5
+            WHERE users_id = $6
+        `, [firstName, lastName, email, phone, defaultAddress, userId]);
+        
+        if (rowCount === 0) return res.status(404).json({ message: 'Пользователь не найден' });
+        res.json({ message: 'Данные успешно обновлены.' });
+    } catch (error) {
+        if (error.code === '23505') { 
+             return res.status(409).json({ error: 'Email уже используется другим пользователем.' });
+        }
+        res.status(500).json({ error: 'Server error', details: error.message });
+    }
+});
+
+app.put('/api/users/:userId/password', async (req, res) => {
+    const { userId } = req.params;
+    const { oldPassword, newPassword } = req.body;
+    
+    if (!newPassword || newPassword.length < 3) {
+        return res.status(400).json({ error: 'Новый пароль должен быть не менее 3 символов.' });
+    }
+    
+    try {
+        const { rows } = await pool.query('SELECT password FROM users WHERE users_id = $1', [userId]);
+        if (rows.length === 0 || rows[0].password !== oldPassword) {
+            return res.status(401).json({ error: 'Неверный старый пароль.' });
+        }
+
+        await pool.query('UPDATE users SET password = $1 WHERE users_id = $2', [newPassword, userId]);
+        
+        res.json({ message: 'Пароль успешно обновлен.' });
+    } catch (error) {
+        res.status(500).json({ error: 'Server error', details: error.message });
+    }
+});
+
+app.get('/api/users/:userId/orders', async (req, res) => {
+    const { userId } = req.params;
+    try {
+        const { rows } = await pool.query(`
+            SELECT 
+                o.orders_id AS id, o.date, o.total_price, 
+                o.delivery_address, TO_CHAR(o.delivery_date, 'YYYY-MM-DD') AS delivery_date, 
+                so.title AS status_title, 
+                so.status_orders_id AS status_id
+            FROM orders o
+            JOIN status_orders so ON o.status_orders_id = so.status_orders_id
+            WHERE o.users_id = $1
+            ORDER BY o.date DESC
+        `, [userId]);
+        res.json(rows);
+    } catch (error) {
+        res.status(500).json({ error: 'Server error', details: error.message });
+    }
+});
+
+app.get('/api/users/:userId/orders/:orderId', async (req, res) => {
+    const { userId, orderId } = req.params;
+    try {
+        const orderResult = await pool.query(`
+            SELECT 
+                o.orders_id AS id, o.date, o.total_price, 
+                o.delivery_address, TO_CHAR(o.delivery_date, 'YYYY-MM-DD') AS delivery_date,
+                so.title AS status_title, 
+                m.title AS payment_method
+            FROM orders o
+            JOIN status_orders so ON o.status_orders_id = so.status_orders_id
+            JOIN payment p ON p.orders_id = o.orders_id
+            JOIN methods m ON p.methods_id = m.methods_id
+            WHERE o.users_id = $1 AND o.orders_id = $2
+        `, [userId, orderId]);
+        
+        if (orderResult.rowCount === 0) {
+            return res.status(404).json({ error: 'Заказ не найден или не принадлежит пользователю.' });
+        }
+        
+        const itemsResult = await pool.query(`
+            SELECT 
+                oi.quantity, oi.price, p.title AS product_name, p.image
+            FROM order_items oi
+            JOIN products p ON oi.products_id = p.products_id
+            WHERE oi.orders_id = $1
+        `, [orderId]);
+        
+        res.json({ 
+            order: orderResult.rows[0], 
+            items: itemsResult.rows 
+        });
+
+    } catch (error) {
+        res.status(500).json({ error: 'Server error', details: error.message });
     }
 });
 

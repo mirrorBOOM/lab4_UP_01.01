@@ -8,10 +8,22 @@ const API_URL = 'http://localhost:3001/api';
 export function CartProvider({ children }) {
   const { userId, isAuthenticated } = useAuth(); 
   const [cart, setCart] = useState([]);
-
+  const [loading, setLoading] = useState(false);
 
   const fetchCart = async () => {
     if (isAuthenticated && userId) {
+        setLoading(true);
+        try {
+            const response = await axios.get(`${API_URL}/cart/${userId}`);
+            setCart(response.data);
+        } catch (error) {
+            console.error('Error fetching cart:', error);
+            setCart([]);
+        } finally {
+            setLoading(false);
+        }
+    } else {
+        setCart([]);
     }
   };
 
@@ -19,45 +31,87 @@ export function CartProvider({ children }) {
     fetchCart();
   }, [userId, isAuthenticated]);
 
-
   const addItem = async (product) => {
-    if (!isAuthenticated) return alert("Для добавления в корзину необходимо войти.");
+    if (!isAuthenticated) {
+        alert("Для добавления в корзину необходимо войти.");
+        return;
+    }
     
-    setCart((prevCart) => {
-        const existingItem = prevCart.find((item) => item.id === product.id && item.selectedSize === product.selectedSize);
-        if (existingItem) {
-            return prevCart.map((item) =>
-                item.id === product.id && item.selectedSize === product.selectedSize 
-                ? { ...item, quantity: item.quantity + 1 } : item
-            );
-        }
-        return [...prevCart, { ...product, quantity: 1 }];
-    });
+    try {
+        await axios.post(`${API_URL}/cart`, {
+            userId: userId,
+            productId: product.id,
+            quantity: 1
+        });
+        
+        fetchCart(); 
+        
+    } catch (error) {
+        console.error('Error adding item to cart:', error);
+        alert('Ошибка при добавлении товара в корзину.');
+    }
   };
 
-  const removeItem = (id, selectedSize) => {
-    setCart((prevCart) => prevCart.filter((item) => !(item.id === id && item.selectedSize === selectedSize)));
+  const removeItem = async (id) => {
+    if (!isAuthenticated) return;
+    
+    try {
+        await axios.delete(`${API_URL}/cart/${userId}/${id}`);
+        
+        fetchCart(); 
+        
+    } catch (error) {
+        console.error('Error removing item from cart:', error);
+    }
   };
   
-  const incrementQuantity = (id, selectedSize) => {
-    setCart((prevCart) =>
-      prevCart.map((item) =>
-        item.id === id && item.selectedSize === selectedSize ? { ...item, quantity: item.quantity + 1 } : item
-      )
-    );
+  const incrementQuantity = async (id) => {
+    if (!isAuthenticated) return;
+    
+    try {
+        await axios.post(`${API_URL}/cart`, {
+            userId: userId,
+            productId: id,
+            quantity: 1
+        });
+        
+        fetchCart(); 
+    } catch (error) {
+        console.error('Error incrementing quantity:', error);
+    }
   };
 
-  const decrementQuantity = (id, selectedSize) => {
-    setCart((prevCart) => {
-      const updatedCart = prevCart.map((item) =>
-        item.id === id && item.selectedSize === selectedSize ? { ...item, quantity: item.quantity - 1 } : item
-      ).filter((item) => item.quantity > 0);
-      return updatedCart;
-    });
+  const decrementQuantity = async (id) => {
+    if (!isAuthenticated) return;
+    
+    const currentItem = cart.find(item => item.id === id);
+    if (currentItem && currentItem.quantity <= 1) {
+        removeItem(id);
+        return;
+    }
+    
+    try {
+        await axios.put(`${API_URL}/cart/decrement`, {
+            userId: userId,
+            productId: id
+        });
+        
+        fetchCart(); 
+    } catch (error) {
+        console.error('Error decrementing quantity:', error);
+    }
   };
   
-  const clearCart = () => {
-    setCart([]);
+  const clearCart = async () => {
+    if (!isAuthenticated) return;
+    
+    try {
+        await axios.delete(`${API_URL}/cart/${userId}`);
+        
+        setCart([]);
+    } catch (error) {
+        console.error('Error clearing cart:', error);
+    }
   };
 
   const getCartTotal = () => {
@@ -69,7 +123,7 @@ export function CartProvider({ children }) {
   };
 
   return (
-    <CartContext.Provider value={{ cart, addItem, incrementQuantity, decrementQuantity, removeItem, clearCart, getCartTotal, getTotalItemsCount, fetchCart }}>
+    <CartContext.Provider value={{ cart, loading, addItem, incrementQuantity, decrementQuantity, removeItem, clearCart, getCartTotal, getTotalItemsCount, fetchCart }}>
       {children}
     </CartContext.Provider>
   );

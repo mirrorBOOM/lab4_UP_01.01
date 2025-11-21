@@ -14,7 +14,7 @@ function Header() {
   return (
     <header className="header">
       <Link to="/dashboard" className="logo">
-        Кроссовочки.ру
+        Очки.ру
       </Link>
       <nav className="nav-links">
         {!isAdmin && (
@@ -38,6 +38,13 @@ function Header() {
               Корзина ({getTotalItemsCount()})
             </NavLink>
         )}
+
+        {!isAdmin && isAuthenticated && (
+            <NavLink to="/profile" className="nav-link">
+              Личный Кабинет
+            </NavLink>
+        )}
+        
       </nav>
       <div className="header-actions">
         <div className="theme-switcher">

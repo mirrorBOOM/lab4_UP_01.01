@@ -2,6 +2,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import axios from 'axios';
 import ProductCard from '../components/ProductCard'; 
 import { useAuth } from '../contexts/AuthContext'; 
+import ReviewModal from '../components/ReviewModal';
 
 const API_URL = 'http://localhost:3001/api';
 
@@ -15,7 +16,7 @@ const FilterBlock = ({ title, items, selected, onFilterChange, type, itemKey }) 
                         <input
                             type="checkbox"
                             checked={selected.has(item.id)}
-                            onChange={() => onFilterChange(item.id, type)}
+                            onChange={() => onFilterChange(item.id, type)} 
                             style={{ accentColor: 'var(--active-link-color)' }}
                         />
                         {item[itemKey]}
@@ -25,7 +26,6 @@ const FilterBlock = ({ title, items, selected, onFilterChange, type, itemKey }) 
         </ul>
     </div>
 );
-
 
 function CatalogPage() { 
     const [products, setProducts] = useState([]);
@@ -41,6 +41,8 @@ function CatalogPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const { user } = useAuth(); 
+    
+    const [modalProduct, setModalProduct] = useState(null); 
 
     const fetchProducts = async () => {
         setLoading(true);
@@ -83,34 +85,32 @@ function CatalogPage() {
         fetchProducts();
     }, [selectedCategories, selectedBrands, selectedGenders]);
 
-
     const handleFilterChange = (id, type) => {
-        const updateSet = (setUpdater) => (prevSet) => {
+        const itemId = parseInt(id);
+        
+        const setter = type === 'category' ? setSelectedCategories : 
+                       type === 'brand' ? setSelectedBrands : 
+                       setSelectedGenders;
+
+        setter(prevSet => {
             const newSet = new Set(prevSet);
-            const itemId = parseInt(id); 
             if (newSet.has(itemId)) {
                 newSet.delete(itemId);
             } else {
                 newSet.add(itemId);
             }
-            setUpdater(newSet);
-        };
-        
-        switch (type) {
-            case 'category':
-                setSelectedCategories(updateSet(setSelectedCategories));
-                break;
-            case 'brand':
-                setSelectedBrands(updateSet(setSelectedBrands));
-                break;
-            case 'gender':
-                setSelectedGenders(updateSet(setSelectedGenders));
-                break;
-            default:
-                break;
-        }
+            return newSet;
+        });
+    };
+    
+    const openReviewModal = (product) => {
+        setModalProduct(product);
     };
 
+    const closeReviewModal = () => {
+        setModalProduct(null);
+        fetchProducts(); 
+    };
 
     if (loading) return <div className="container">Загрузка товаров...</div>;
     if (error) return <div className="container error-message">Ошибка: {error}</div>;
@@ -156,12 +156,22 @@ function CatalogPage() {
                         <ProductCard 
                             key={product.id} 
                             product={product} 
+                            openReviewModal={openReviewModal} 
                         />
                     ))
                 ) : (
                     <p style={{ textAlign: 'center', width: '100%' }}>Нет товаров по выбранным фильтрам.</p>
                 )}
             </div>
+            
+            {modalProduct && (
+                <ReviewModal 
+                    isOpen={!!modalProduct}
+                    onClose={closeReviewModal}
+                    productId={modalProduct.id}
+                    productName={modalProduct.name}
+                />
+            )}
         </div>
     );
 }

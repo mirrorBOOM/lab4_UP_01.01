@@ -47,7 +47,7 @@ const AdminContent = ({ userRole, categories, fetchCategories }) => {
             const [productsRes, usersRes, couponsRes, brandsRes, gendersRes, ordersRes, statusRes] = await Promise.all([
                 axios.get(`${GENERAL_API_URL}/products`), 
                 api.get('/users'), 
-                api.get('/coupons'),
+                api.get('/coupons'), 
                 api.get('/brands'), 
                 api.get('/gender'), 
                 api.get('/orders'),
@@ -64,6 +64,9 @@ const AdminContent = ({ userRole, categories, fetchCategories }) => {
             
         } catch (error) {
             console.error('Error fetching data:', error);
+            if (axios.isAxiosError(error) && error.response?.status === 403) {
+                 console.error("403 Forbidden: Проверьте, что вы вошли как администратор (user.role === 'админ') и что заголовок 'X-User-Role' установлен правильно.");
+            }
         } finally {
             setLoadingProducts(false);
         }
@@ -96,7 +99,6 @@ const AdminContent = ({ userRole, categories, fetchCategories }) => {
         description: product.description,
         price: product.price ? parseFloat(product.price) : 0, 
         quantity: product.quantity ? parseInt(product.quantity) : 0,
-        sizes: product.sizes || product.size,
         image: product.image,
         brand_id: product.brand_id === 'null' || product.brand_id === '' ? null : parseInt(product.brand_id), 
         gender_id: product.gender_id === 'null' || product.gender_id === '' ? null : parseInt(product.gender_id),
@@ -141,7 +143,6 @@ const AdminContent = ({ userRole, categories, fetchCategories }) => {
         setEditingProduct({ 
             ...product,
             title: product.name,
-            sizes: product.size,
             category_id: product.category_id || '',
             brand_id: product.brand_id || '',
             gender_id: product.gender_id || '',
@@ -346,7 +347,6 @@ const AdminContent = ({ userRole, categories, fetchCategories }) => {
                 <h4 className="admin-subtitle">Список заказов ({orders.length})</h4>
                 <ul className="admin-table-list">
                     <li className="admin-table-header">
-                        <span>ID Заказа</span>
                         <span>Пользователь</span>
                         <span>Дата</span>
                         <span>Сумма</span>
@@ -354,8 +354,9 @@ const AdminContent = ({ userRole, categories, fetchCategories }) => {
                     </li>
                     {orders.map(order => (
                         <li key={order.orders_id}>
-                            <span>{order.orders_id}</span>
-                            <span>{order.first_name} {order.last_name} ({order.email})</span>
+                            <span style={{fontWeight: 'normal'}}>
+                                {order.first_name} {order.last_name} ({order.email})
+                            </span>
                             <span>{new Date(order.date).toLocaleDateString('ru-RU')}</span>
                             <span>{order.total_price} руб.</span>
                             <div className="actions">
@@ -384,7 +385,6 @@ const AdminContent = ({ userRole, categories, fetchCategories }) => {
                     <input name="title" onChange={handleProductChange} placeholder="Название" value={productForm.title || productForm.name || ''} />
                     <input name="description" onChange={handleProductChange} placeholder="Описание" value={productForm.description || ''} />
                     <input name="price" type="number" onChange={handleProductChange} placeholder="Цена" value={productForm.price || ''} />
-                    <input name="sizes" onChange={handleProductChange} placeholder="Размеры (через запятую)" value={productForm.sizes || productForm.size || ''} />
                     <input name="image" onChange={handleProductChange} placeholder="Ссылка на изображение" value={productForm.image || ''} />
                     <input name="quantity" type="number" onChange={handleProductChange} placeholder="Количество" value={productForm.quantity || ''} />
                     

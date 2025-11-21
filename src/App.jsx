@@ -10,6 +10,8 @@ import LoginPage from './pages/Login';
 import DashboardPage from './pages/Dashboard'; 
 import AdminPage from './pages/Admin'; 
 import CheckoutPage, { OrderSuccessPage } from './pages/Checkout'; 
+import RegisterPage from './pages/Register';
+import ProfilePage from './pages/Profile';
 import './App.css';
 
 const AppWithTheme = () => {
@@ -35,6 +37,8 @@ const AppWithTheme = () => {
           <Route path="/checkout" element={<CheckoutPage />} /> 
           <Route path="/order-success/:orderId" element={<OrderSuccessPage />} /> 
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
           <Route path="/admin" element={<AdminPage />} />
         </Routes>
       </main>

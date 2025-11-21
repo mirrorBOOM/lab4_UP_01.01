@@ -1,6 +1,5 @@
-// my-app/src/pages/Login.jsx
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext'; 
 
 function LoginPage() {
@@ -61,6 +60,10 @@ function LoginPage() {
           <button type="submit" disabled={isLoading}>
             {isLoading ? 'Вход...' : 'Войти'}
           </button>
+          
+          <p className="switch-auth-link">
+            Нет аккаунта? <Link to="/register">Зарегистрироваться</Link>
+          </p>
         </form>
       </div>
     </div>
